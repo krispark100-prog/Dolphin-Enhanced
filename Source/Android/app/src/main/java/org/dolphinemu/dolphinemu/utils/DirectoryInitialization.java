@@ -96,7 +96,7 @@ public final class DirectoryInitialization
     if (externalPath == null)
       return false;
 
-    File userPath = new File(externalPath, "dolphin-enhanced");
+    File userPath = new File(externalPath, "dolphin-mmj");
     if (!userPath.isDirectory() && !userPath.mkdir())
     {
       return false;
@@ -104,11 +104,9 @@ public final class DirectoryInitialization
     mUserPath = userPath.getPath();
     NativeLibrary.SetUserDirectory(mUserPath);
 
-    File cacheDir = context.getExternalCacheDir();
-    if (cacheDir == null)
-      return false;
-
-    if (!cacheDir.isDirectory() && !cacheDir.mkdir())
+    // getExternalCacheDir() can return null on some devices/ROMs; fall back to internal cache
+    File cacheDir = getCacheDir(context);
+    if (!cacheDir.isDirectory() && !cacheDir.mkdirs())
     {
       return false;
     }
@@ -233,7 +231,19 @@ public final class DirectoryInitialization
 
   public static String getCacheDirectory(Context context)
   {
-    return context.getExternalCacheDir().getPath();
+    return getCacheDir(context).getPath();
+  }
+
+  /**
+   * Context.getExternalCacheDir() returns null when external storage isn't available for the app,
+   * which used to crash the game list (NullPointerException in GameFile.getCoverPath).
+   */
+  private static File getCacheDir(Context context)
+  {
+    File dir = context.getExternalCacheDir();
+    if (dir == null)
+      dir = context.getCacheDir();
+    return dir;
   }
 
   public static String getLocalSettingFile(String gameId)
