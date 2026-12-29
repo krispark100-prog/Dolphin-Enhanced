@@ -14,6 +14,17 @@
 
 #include "VideoCommon/RenderBase.h"
 
+#ifdef ANDROID
+#include <chrono>
+#include <dirent.h>
+#include <fstream>
+#include <map>
+#include <sstream>
+#include <unistd.h>
+#include <utility>
+#include <vector>
+#endif
+
 #include <algorithm>
 #include <cinttypes>
 #include <cmath>
@@ -439,6 +450,61 @@ void Renderer::CheckForConfigChanges()
   }
 }
 
+#ifdef ANDROID
+// Busiest threads over the last second, as a percentage of one core.
+static std::string GetThreadLoadText()
+{
+  static std::map<std::string, long> last_ticks;
+  static std::chrono::steady_clock::time_point last_time{};
+  static std::string text;
+
+  const auto now = std::chrono::steady_clock::now();
+  const double seconds = std::chrono::duration<double>(now - last_time).count();
+  if (seconds < 1.0)
+    return text;
+  last_time = now;
+
+  std::vector<std::pair<int, std::string>> loads;
+  if (DIR* dir = opendir("/proc/self/task"))
+  {
+    while (dirent* entry = readdir(dir))
+    {
+      std::ifstream file(std::string("/proc/self/task/") + entry->d_name + "/stat");
+      std::string line;
+      if (!std::getline(file, line))
+        continue;
+      // Format: tid (name) state ... utime stime
+      const size_t open = line.find('(');
+      const size_t close = line.rfind(')');
+      if (open == std::string::npos || close == std::string::npos)
+        continue;
+      std::istringstream fields(line.substr(close + 1));
+      std::string skip;
+      for (int i = 0; i < 11; ++i)
+        fields >> skip;
+      long user = 0, system = 0;
+      fields >> user >> system;
+
+      long& previous = last_ticks[entry->d_name];
+      if (previous != 0)
+      {
+        const int percent = static_cast<int>(100.0 * (user + system - previous) /
+                                             sysconf(_SC_CLK_TCK) / seconds);
+        loads.emplace_back(percent, line.substr(open + 1, close - open - 1));
+      }
+      previous = user + system;
+    }
+    closedir(dir);
+  }
+
+  std::sort(loads.rbegin(), loads.rend());
+  text.clear();
+  for (size_t i = 0; i < loads.size() && i < 4; ++i)
+    text += loads[i].second + ": " + std::to_string(loads[i].first) + "%\n";
+  return text;
+}
+#endif
+
 // Create On-Screen-Messages
 void Renderer::DrawDebugText()
 {
@@ -451,6 +517,9 @@ void Renderer::DrawDebugText()
     color = 0xFFFF0000; // Red
 
   RenderText(m_debug_title_text, 10, 18, color);
+#ifdef ANDROID
+  RenderText(GetThreadLoadText(), 10, 60, color);
+#endif
 }
 
 void Renderer::RenderText(const std::string& text, int left, int top, u32 color)
