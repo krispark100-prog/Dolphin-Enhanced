@@ -307,6 +307,13 @@ void JitArm64::frspx(UGeckoInstruction inst)
   }
 }
 
+// The fork's per-game workarounds below send very common instructions to the slow
+// interpreter. Skip them for Skyward Sword (SOUE01, SOUP01, SOUJ01).
+static bool IsSkywardSword()
+{
+  return SConfig::GetInstance().GetGameID().compare(0, 3, "SOU") == 0;
+}
+
 // fcmpo, Floating Compare Ordered
 // An ordered comparison checks if neither operand is NaN.
 //
@@ -328,7 +335,7 @@ void JitArm64::fcmpX(UGeckoInstruction inst)
   const bool singles = fpr.IsSingle(a, true) && fpr.IsSingle(b, true);
 
   // fcmpo, temp fx for SD Gundam
-  FALLBACK_IF(a != b && inst.SUBOP10 == 32);
+  FALLBACK_IF(a != b && inst.SUBOP10 == 32 && !IsSkywardSword());
 
   const RegType type = singles ? RegType::LowerPairSingle : RegType::LowerPair;
   const auto reg_encoder = singles ? EncodeRegToSingle : EncodeRegToDouble;
@@ -422,7 +429,7 @@ void JitArm64::fctiwzx(UGeckoInstruction inst)
 
   const bool single = fpr.IsSingle(b, true);
   // temp fix for eternal darkness
-  FALLBACK_IF(!single);
+  FALLBACK_IF(!single && !IsSkywardSword());
 
   const ARM64Reg VB = fpr.R(b, single ? RegType::LowerPairSingle : RegType::LowerPair);
   const ARM64Reg VD = fpr.RW(d, RegType::LowerPair);
