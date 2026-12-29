@@ -121,8 +121,8 @@ constexpr GekkoOPTemplate primarytable[] = {
 
 constexpr GekkoOPTemplate table4[] = {
     // SUBOP10
-    {0, &JitArm64::FallBackToInterpreter},   // ps_cmpu0
-    {32, &JitArm64::FallBackToInterpreter},  // ps_cmpo0
+    {0, &JitArm64::fcmpX},                   // ps_cmpu0
+    {32, &JitArm64::fcmpX},                  // ps_cmpo0
     {40, &JitArm64::fp_logic},               // ps_neg
     {136, &JitArm64::fp_logic},              // ps_nabs
     {264, &JitArm64::fp_logic},              // ps_abs
