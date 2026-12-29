@@ -469,6 +469,9 @@ static std::string GetThreadLoadText()
   {
     while (dirent* entry = readdir(dir))
     {
+      // Skip "." and "..": the latter would read the whole process's total.
+      if (entry->d_name[0] == '.')
+        continue;
       std::ifstream file(std::string("/proc/self/task/") + entry->d_name + "/stat");
       std::string line;
       if (!std::getline(file, line))
@@ -518,7 +521,11 @@ void Renderer::DrawDebugText()
 
   RenderText(m_debug_title_text, 10, 18, color);
 #ifdef ANDROID
-  RenderText(GetThreadLoadText(), 10, 60, color);
+  // RasterFont misplaces text after a newline, so draw one line at a time.
+  std::istringstream thread_loads(GetThreadLoadText());
+  std::string load_line;
+  for (int top = 60; std::getline(thread_loads, load_line); top += 18)
+    RenderText(load_line, 10, top, color);
 #endif
 }
 
