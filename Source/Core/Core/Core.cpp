@@ -2,6 +2,10 @@
 // Licensed under GPLv2+
 // Refer to the license.txt file included.
 
+#ifdef ANDROID
+#include <sys/resource.h>
+#endif
+
 #include "Core/Core.h"
 
 #include <atomic>
@@ -296,6 +300,16 @@ void Stop()  // - Hammertime!
 #endif
 }
 
+// Raise the calling thread's priority so Android's scheduler favours the emulation threads.
+static void BoostEmulationThreadPriority()
+{
+#ifdef ANDROID
+  // Same nice value as android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY.
+  if (setpriority(PRIO_PROCESS, 0, -8) != 0)
+    WARN_LOG(BOOT, "Could not raise emulation thread priority");
+#endif
+}
+
 void DeclareAsCPUThread()
 {
   tls_is_cpu_thread = true;
@@ -329,6 +343,7 @@ static void CpuThread(const std::optional<std::string>& savestate_path, bool del
     Common::SetCurrentThreadName("CPU thread");
   else
     Common::SetCurrentThreadName("CPU-GPU thread");
+  BoostEmulationThreadPriority();
 
   if (_CoreParameter.bFastmem)
     EMM::InstallExceptionHandler();  // Let's run under memory watch
@@ -585,6 +600,7 @@ static void EmuThread(std::unique_ptr<BootParameters> boot, WindowSystemInfo wsi
     // This thread, after creating the EmuWindow, spawns a CPU
     // thread, and then takes over and becomes the video thread
     Common::SetCurrentThreadName("Video thread");
+    BoostEmulationThreadPriority();
     UndeclareAsCPUThread();
     FPURoundMode::LoadDefaultSIMDState();
 
