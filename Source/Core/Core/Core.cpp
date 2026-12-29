@@ -3,7 +3,12 @@
 // Refer to the license.txt file included.
 
 #ifdef ANDROID
+#include <algorithm>
+#include <fstream>
+#include <sched.h>
+#include <string>
 #include <sys/resource.h>
+#include <unistd.h>
 #endif
 
 #include "Core/Core.h"
@@ -307,6 +312,30 @@ static void BoostEmulationThreadPriority()
   // Same nice value as android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY.
   if (setpriority(PRIO_PROCESS, 0, -8) != 0)
     WARN_LOG(BOOT, "Could not raise emulation thread priority");
+
+  // On big.LITTLE chips, keep the emulation threads on the fastest cores.
+  const int cores = std::min<int>(sysconf(_SC_NPROCESSORS_CONF), CPU_SETSIZE);
+  long best = 0;
+  cpu_set_t big_cores;
+  CPU_ZERO(&big_cores);
+  for (int i = 0; i < cores; ++i)
+  {
+    std::ifstream file("/sys/devices/system/cpu/cpu" + std::to_string(i) +
+                       "/cpufreq/cpuinfo_max_freq");
+    long freq = 0;
+    if (!(file >> freq))
+      continue;
+    if (freq > best)
+    {
+      best = freq;
+      CPU_ZERO(&big_cores);
+    }
+    if (freq == best)
+      CPU_SET(i, &big_cores);
+  }
+  // A single fast core is not enough for both threads, so leave the scheduler alone then.
+  if (CPU_COUNT(&big_cores) >= 2 && sched_setaffinity(0, sizeof(big_cores), &big_cores) != 0)
+    WARN_LOG(BOOT, "Could not set emulation thread affinity");
 #endif
 }
 
